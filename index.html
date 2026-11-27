@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Otsinguaruannete ja leidude vormistaja</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            stone: {
+              850: '#1f1d1a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Põhistiilid ja prindivaate reeglid */
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Sõnumiriba animatsioon */
+    @keyframes slideUp {
+      from { transform: translateY(1rem); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slideUp 0.25s ease-out forwards;
+    }
+
+    /* Prinditava / PDF-dokumendi stiilid */
+    .document-sheet {
+      background: #ffffff;
+      color: #111827;
+      box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.12);
+    }
+
+    .find-print-block {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 15mm 15mm 15mm 15mm;
+      }
+
+      html, body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      /* Peidame kõik kasutajaliidese nupud, päised ja vormiväljad */
+      .no-print {
+        display: none !important;
+      }
+
+      /* Kuvame ainult dokumendi eelvaate täislaiuses */
+      #preview-wrapper {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .document-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+
+      .find-print-block {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-stone-100 text-stone-800 min-h-screen flex flex-col">
+
+  <!-- Ülemine tööriistariba (peidetakse printimisel) -->
+  <header class="no-print sticky top-0 z-30 bg-stone-900 text-stone-100 border-b border-stone-800 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Logo ja pealkiri -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-600/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+          <!-- Kompassi / leiu ikoon -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
+            Otsinguaruannete vormistaja
+          </h1>
+          <p class="text-xs text-stone-400 hidden sm:block">
+            Muinsuskaitseameti otsinguvahendi leidude koondaruande koostamine
+          </p>
+        </div>
+      </div>
+
+      <!-- Vaate lülitid (mobiil/tahvel) ja tegevusnupud -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Mobiili vaate vahetaja -->
+        <div class="flex lg:hidden bg-stone-800 p-1 rounded-xl border border-stone-700">
+          <button id="tab-edit-btn" type="button" onclick="switchMobileTab('edit')"
+            class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600 text-white transition">
+            Täida vormi
+          </button>
+          <button id="tab-preview-btn" type="button" onclick="switchMobileTab('preview')"
+            class="px-3 py-1.5 text-xs font-semibold rounded-lg text-stone-300 hover:text-white transition">
+            PDF eelvaade
+          </button>
+        </div>
+
+        <!-- Näidisandmed / Mustand -->
+        <button type="button" onclick="loadSampleData()"
+          class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 transition flex items-center gap-1.5"
+          title="Täida vorm näidisaruannetega">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span class="hidden sm:inline">Näidisandmed</span>
+        </button>
+
+        <!-- JSON ekspordi / impordi menüü -->
+        <button type="button" onclick="exportDraftJSON()"
+          class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 transition flex items-center gap-1.5"
+          title="Salvesta kogu töö failina arvutisse">
+          <svg class="w-4 h-4 text-stone-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span class="hidden md:inline">Salvesta mustand</span>
+        </button>
+
+        <label class="cursor-pointer px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 transition flex items-center gap-1.5"
+          title="Ava varem salvestatud JSON-mustand">
+          <svg class="w-4 h-4 text-stone-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span class="hidden md:inline">Ava mustand</span>
+          <input type="file" accept=".json,application/json" class="hidden" onchange="importDraftJSON(event)" />
+        </label>
+
+        <!-- Peamine PDF / Printimise nupp -->
+        <button type="button" onclick="printDocument()"
+          class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span>Salvesta PDF / Prindi</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Põhisisu: vasakul vormiredaktor, paremal reaalajas dokumendi eelvaade -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- VASAK VEERG: VORM (peidetakse printimisel) -->
+    <section id="editor-wrapper" class="no-print lg:col-span-6 space-y-6">
+
+      <!-- 1. ESITAJA PÜSIANDMED -->
+      <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-600"></span>
+            <h2 class="font-semibold text-stone-900 text-base">1. Esitaja andmed</h2>
+          </div>
+          <span id="profile-saved-badge" class="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+            Salvestub automaatselt brauserisse
+          </span>
+        </div>
+
+        <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Esitaja ees- ja perekonnanimi</label>
+            <input type="text" id="field-submitter" placeholder="nt Mario Tsääro"
+              oninput="updateSubmitter('name', this.value)"
+              class="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Isikukood (ik)</label>
+            <input type="text" id="field-idcode" placeholder="nt 38308254723"
+              oninput="updateSubmitter('idCode', this.value)"
+              class="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Otsinguvahendi luba (nr)</label>
+            <input type="text" id="field-permit" placeholder="nt 27442"
+              oninput="updateSubmitter('permit', this.value)"
+              class="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Telefon (Tel)</label>
+            <input type="tel" id="field-phone" placeholder="nt 5259465"
+              oninput="updateSubmitter('phone', this.value)"
+              class="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">E-post (e-mail)</label>
+            <input type="email" id="field-email" placeholder="nt nimi@gmail.com"
+              oninput="updateSubmitter('email', this.value)"
+              class="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+          </div>
+
+          <div class="sm:col-span-2 pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100">
+            <p class="text-xs text-stone-500">Sinu andmed jäävad selles seadmes meelde ka järgmiseks korraks.</p>
+            <button type="button" onclick="clearAllReports()"
+              class="text-xs font-medium text-red-600 hover:text-red-700 px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition">
+              Tühjenda aruanded
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. DOKUMENDI PEALKIRI -->
+      <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-5">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label class="block text-xs font-semibold text-stone-700">Dokumendi koondpealkiri</label>
+          <button type="button" onclick="resetAutoTitle()" class="text-xs text-amber-700 hover:underline font-medium">
+            Genereeri automaatselt aruannetest
+          </button>
+        </div>
+        <input type="text" id="field-custom-title"
+          placeholder="nt Aruannete 25913, 25915 ja 26380 leiud ja nende info"
+          oninput="updateCustomTitle(this.value)"
+          class="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+      </div>
+
+      <!-- 3. ARUANDED JA LEIUD -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-stone-900 text-base flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-600"></span>
+            <span>2. Aruanded ja leiud</span>
+          </h2>
+          <button type="button" onclick="addReport()"
+            class="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Lisa aruanne</span>
+          </button>
+        </div>
+
+        <!-- Dünaamiline aruannete konteiner -->
+        <div id="reports-container" class="space-y-5"></div>
+
+        <!-- Alumine kiirnupp uue aruande lisamiseks -->
+        <button type="button" onclick="addReport()"
+          class="w-full py-3 rounded-2xl border-2 border-dashed border-stone-300 hover:border-amber-500 hover:bg-amber-50/40 text-stone-600 hover:text-amber-800 text-sm font-semibold transition flex items-center justify-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>+ Lisa uus aruanne</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- PAREM VEERG: DOKUMENDI EELVAADE JA PRINDIVAADE -->
+    <section id="preview-wrapper" class="hidden lg:block lg:col-span-6 lg:sticky lg:top-20">
+      <div class="no-print flex items-center justify-between mb-3 px-1">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-stone-500">Dokumendi eelvaade (A4)</span>
+        </div>
+        <span class="text-xs text-stone-500">Vihje: PDF-iks salvestamiseks vali printimisel „Salvesta PDF-ina“</span>
+      </div>
+
+      <!-- Tegelik A4 stiilis paberileht -->
+      <div id="document-preview" class="document-sheet rounded-2xl border border-stone-200 p-6 sm:p-10 min-h-[760px] text-[14px] leading-relaxed">
+        <!-- Sisu genereeritakse JS-iga -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Teavituste (toast) ala -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Kinnitusdialoog (asendab confirm()-i) -->
+  <div id="confirm-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-stone-200">
+      <h3 id="confirm-title" class="text-base font-bold text-stone-900 mb-2">Kinnita tegevus</h3>
+      <p id="confirm-message" class="text-sm text-stone-600 mb-5">Kas oled kindel?</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeConfirmModal()"
+          class="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 text-sm font-medium hover:bg-stone-50 transition">
+          Loobu
+        </button>
+        <button type="button" id="confirm-ok-btn"
+          class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition">
+          Kinnita
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // RAKENDUSE OLEK JA SALVESTUSVÕTMED
+    // =========================================================================
+    const STORAGE_KEY_PROFILE = 'muinsus_esitaja_profiil_v1';
+    const STORAGE_KEY_DRAFT = 'muinsus_aruanded_mustand_v1';
+
+    let appState = {
+      submitter: {
+        name: '',
+        idCode: '',
+        phone: '',
+        email: '',
+        permit: ''
+      },
+      customTitle: '',
+      reports: []
+    };
+
+    let confirmCallback = null;
+
+    // =========================================================================
+    // ABIFUNKTSIOONID
+    // =========================================================================
+    function generateId() {
+      return 'id_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+    }
+
+    function escapeHTML(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Teisendab YYYY-MM-DD formaadi DD.MM.YYYY kujule
+    function formatDateEstonian(isoDate) {
+      if (!isoDate) return '';
+      if (/^\d{2}\.\d{2}\.\d{4}$/.test(isoDate)) return isoDate;
+      const parts = isoDate.split('-');
+      if (parts.length === 3) {
+        return `${parts[2]}.${parts[1]}.${parts[0]}`;
+      }
+      return isoDate;
+    }
+
+    // Genereerib automaatse pealkirja aruannete numbrite põhjal
+    function buildAutoTitle() {
+      const nums = appState.reports
+        .map(r => (r.reportNumber || '').trim())
+        .filter(Boolean);
+
+      if (nums.length === 0) {
+        return 'Aruannete leiud ja nende info';
+      }
+      if (nums.length === 1) {
+        return `Aruande ${nums[0]} leiud ja nende info`;
+      }
+      const last = nums[nums.length - 1];
+      const rest = nums.slice(0, -1).join(', ');
+      return `Aruannete ${rest} ja ${last} leiud ja nende info`;
+    }
+
+    // Näitab viisakat teavitust ekraani allnurgas
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-stone-900 text-white border-stone-700',
+        success: 'bg-emerald-800 text-white border-emerald-700',
+        error: 'bg-red-700 text-white border-red-600'
+      };
+      toast.className = `toast-enter px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Kinnitusdialoog (alert/confirm asendus)
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      confirmCallback = onConfirm;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      confirmCallback = null;
+    }
+
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      if (typeof confirmCallback === 'function') {
+        confirmCallback();
+      }
+      closeConfirmModal();
+    });
+
+    // =========================================================================
+    // ANDMETE SALVESTAMINE JA LAADIMINE (LOCALSTORAGE)
+    // =========================================================================
+    function saveStateToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(appState.submitter));
+        localStorage.setItem(STORAGE_KEY_DRAFT, JSON.stringify({
+          customTitle: appState.customTitle,
+          reports: appState.reports
+        }));
+      } catch (err) {
+        // Kui pildid on väga suured ja localStorage täitub, jätkab rakendus tööd mälus
+        console.warn('Brauseri vahemälu on täis, muudatused püsivad aktiivsel lehel:', err);
+      }
+    }
+
+    function loadStateFromStorage() {
+      try {
+        const savedProfile = localStorage.getItem(STORAGE_KEY_PROFILE);
+        if (savedProfile) {
+          appState.submitter = { ...appState.submitter, ...JSON.parse(savedProfile) };
+        }
+        const savedDraft = localStorage.getItem(STORAGE_KEY_DRAFT);
+        if (savedDraft) {
+          const parsed = JSON.parse(savedDraft);
+          appState.customTitle = parsed.customTitle || '';
+          if (Array.isArray(parsed.reports) && parsed.reports.length > 0) {
+            appState.reports = parsed.reports;
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('Salvestatud andmete lugemine ebaõnnestus:', e);
+      }
+
+      // Vaikimisi loome ühe tühja aruande ühe leiuga, et kohe saaks täitma hakata
+      appState.reports = [createEmptyReport()];
+    }
+
+    function createEmptyFind() {
+      return {
+        id: generateId(),
+        name: '',
+        address: '',
+        cadastral: '',
+        coordinates: '',
+        noCoordinates: false,
+        photoDataUrl: ''
+      };
+    }
+
+    function createEmptyReport() {
+      const today = new Date().toISOString().split('T')[0];
+      return {
+        id: generateId(),
+        reportNumber: '',
+        date: today,
+        finds: [createEmptyFind()]
+      };
+    }
+
+    // =========================================================================
+    // OLEKU UUENDAMINE (ESITAJA, ARUANDED, LEIUD)
+    // =========================================================================
+    function updateSubmitter(field, value) {
+      appState.submitter[field] = value;
+      saveStateToStorage();
+      renderPreview();
+    }
+
+    function updateCustomTitle(value) {
+      appState.customTitle = value;
+      saveStateToStorage();
+      renderPreview();
+    }
+
+    function resetAutoTitle() {
+      appState.customTitle = '';
+      document.getElementById('field-custom-title').value = '';
+      saveStateToStorage();
+      renderPreview();
+      showToast('Pealkiri genereeritakse nüüd automaatselt aruannete numbrite järgi.', 'info');
+    }
+
+    function addReport() {
+      appState.reports.push(createEmptyReport());
+      saveStateToStorage();
+      renderEditor();
+      renderPreview();
+      showToast('Lisati uus aruandeplokk.', 'success');
+    }
+
+    function removeReport(reportId) {
+      openConfirmModal(
+        'Eemalda aruanne',
+        'Kas soovid selle aruande ja kõik selle all olevad leiud eemaldada?',
+        () => {
+          appState.reports = appState.reports.filter(r => r.id !== reportId);
+          if (appState.reports.length === 0) {
+            appState.reports.push(createEmptyReport());
+          }
+          saveStateToStorage();
+          renderEditor();
+          renderPreview();
+          showToast('Aruanne eemaldati.', 'info');
+        }
+      );
+    }
+
+    function updateReportField(reportId, field, value) {
+      const report = appState.reports.find(r => r.id === reportId);
+      if (!report) return;
+      report[field] = value;
+      saveStateToStorage();
+      renderPreview();
+    }
+
+    function addFind(reportId) {
+      const report = appState.reports.find(r => r.id === reportId);
+      if (!report) return;
+      const newFind = createEmptyFind();
+      // Kui eelmisel leiul on aadress/kataster olemas, pakume mugavust, aga jätame tühjaks või kopeerimisnupu
+      report.finds.push(newFind);
+      saveStateToStorage();
+      renderEditor();
+      renderPreview();
+    }
+
+    function removeFind(reportId, findId) {
+      const report = appState.reports.find(r => r.id === reportId);
+      if (!report) return;
+      if (report.finds.length <= 1) {
+        showToast('Aruandes peab olema vähemalt üks leiu rida.', 'error');
+        return;
+      }
+      report.finds = report.finds.filter(f => f.id !== findId);
+      saveStateToStorage();
+      renderEditor();
+      renderPreview();
+    }
+
+    function updateFindField(reportId, findId, field, value) {
+      const report = appState.reports.find(r => r.id === reportId);
+      if (!report) return;
+      const find = report.finds.find(f => f.id === findId);
+      if (!find) return;
+      find[field] = value;
+      saveStateToStorage();
+      renderPreview();
+    }
+
+    function toggleNoCoordinates(reportId, findId, checked) {
+      const report = appState.reports.find(r => r.id === reportId);
+      if (!report) return;
+      const find = report.finds.find(f => f.id === findId);
+      if (!find) return;
+      find.noCoordinates = checked;
+      saveStateToStorage();
+      renderEditor();
+      renderPreview();
+    }
+
+    // Kopeerib aadressi ja katastritunnuse eelmiselt leiult
+    function copyLocationFromPrevious(reportId, findIndex) {
+      const report = appState.reports.find(r => r.id === reportId);
+      if (!report || findIndex < 1) return;
+      const prev = report.finds[findIndex - 1];
+      const curr = report.finds[findIndex];
+      curr.address = prev.address;
+      curr.cadastral = prev.cadastral;
+      saveStateToStorage();
+      renderEditor();
+      renderPreview();
+      showToast('Aadress ja katastritunnus kopeeriti eelmiselt leiult.', 'success');
+    }
+
+    // Võtab seadme GPS koordinaadid (kasulik otse põllul telefoniga täites)
+    function fillCurrentGPS(reportId, findId) {
+      if (!navigator.geolocation) {
+        showToast('Sinu brauser ei toeta GPS-asukoha määramist.', 'error');
+        return;
+      }
+      showToast('Küsin seadme GPS-koordinaate...', 'info');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude.toFixed(6);
+          const lon = pos.coords.longitude.toFixed(6);
+          const report = appState.reports.find(r => r.id === reportId);
+          if (!report) return;
+          const find = report.finds.find(f => f.id === findId);
+          if (!find) return;
+          find.coordinates = `${lat}, ${lon}`;
+          find.noCoordinates = false;
+          saveStateToStorage();
+          renderEditor();
+          renderPreview();
+          showToast(`Koordinaadid lisatud: ${lat}, ${lon}`, 'success');
+        },
+        (err) => {
+          showToast('GPS-asukoha lugemine ebaõnnestus. Kontrolli asukoha lubasid.', 'error');
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    // =========================================================================
+    // PILTIDE TÖÖTLEMINE (ÜLESLAADIMINE, LOHISTAMINE, PÖÖRAMINE, TIHEMDAMINE)
+    // =========================================================================
+    function handlePhotoFile(reportId, findId, file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Palun vali pildifail (JPG, PNG, WEBP).', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          // Skaleerime pildi mõistliku suuruseni (max 900px), et PDF ja vahemälu püsiksid kiired
+          const MAX_DIM = 900;
+          let width = img.width;
+          let height = img.height;
+          if (width > MAX_DIM || height > MAX_DIM) {
+            if (width > height) {
+              height = Math.round((height * MAX_DIM) / width);
+              width = MAX_DIM;
+            } else {
+              width = Math.round((width * MAX_DIM) / height);
+              height = MAX_DIM;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          updateFindField(reportId, findId, 'photoDataUrl', compressedDataUrl);
+          renderEditor();
+          showToast('Leiu foto lisatud.', 'success');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handlePhotoInput(event, reportId, findId) {
+      const file = event.target.files && event.target.files[0];
+      if (file) handlePhotoFile(reportId, findId, file);
+    }
+
+    function handlePhotoDrop(event, reportId, findId) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('border-amber-500', 'bg-amber-50');
+      const file = event.dataTransfer && event.dataTransfer.files[0];
+      if (file) handlePhotoFile(reportId, findId, file);
+    }
+
+    function rotatePhoto(reportId, findId) {
+      const report = appState.reports.find(r => r.id === reportId);
+      if (!report) return;
+      const find = report.finds.find(f => f.id === findId);
+      if (!find || !find.photoDataUrl) return;
+
+      const img = new Image();
+      img.onload = function () {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.height;
+        canvas.height = img.width;
+        const ctx = canvas.getContext('2d');
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((90 * Math.PI) / 180);
+        ctx.drawImage(img, -img.width / 2, -img.height / 2);
+
+        find.photoDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        saveStateToStorage();
+        renderEditor();
+        renderPreview();
+      };
+      img.src = find.photoDataUrl;
+    }
+
+    function removePhoto(reportId, findId) {
+      updateFindField(reportId, findId, 'photoDataUrl', '');
+      renderEditor();
+      showToast('Foto eemaldati.', 'info');
+    }
+
+    // =========================================================================
+    // NÄIDISANDMED JA MUSTANDITE EKSPORT/IMPORT
+    // =========================================================================
+    function createPlaceholderArtifactSVG(label, bgColor) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240">
+        <rect width="320" height="240" fill="#f3f4f6"/>
+        <circle cx="160" cy="112" r="56" fill="${bgColor}" opacity="0.88"/>
+        <circle cx="160" cy="112" r="44" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="160" y="198" font-family="sans-serif" font-size="14" font-weight="bold" fill="#374151" text-anchor="middle">${label}</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function loadSampleData() {
+      openConfirmModal(
+        'Laadi näidisandmed',
+        'Kas soovid asendada praeguse vormi sisu sinu PDF-i näidisandmetega?',
+        () => {
+          appState = {
+            submitter: {
+              name: 'Mario Tsääro',
+              idCode: '38308254723',
+              phone: '5259465',
+              email: 'mariotsaaro@gmail.com',
+              permit: '27442'
+            },
+            customTitle: '',
+            reports: [
+              {
+                id: generateId(),
+                reportNumber: '25913',
+                date: '2026-04-17',
+                finds: [
+                  {
+                    id: generateId(),
+                    name: 'Tinuline',
+                    address: 'Lääne maakond, Lääne-Nigula vald, Niinja küla, Viiu',
+                    cadastral: '45201:001:0152',
+                    coordinates: '58.863055, 23.854751',
+                    noCoordinates: false,
+                    photoDataUrl: createPlaceholderArtifactSVG('Näidisfoto: Tinuline', '#57534e')
+                  },
+                  {
+                    id: generateId(),
+                    name: 'Nelinurkne ripats auguga',
+                    address: 'Lääne maakond, Lääne-Nigula vald, Niinja küla, Viiu',
+                    cadastral: '45201:001:0152',
+                    coordinates: '58.862320, 23.853207',
+                    noCoordinates: false,
+                    photoDataUrl: createPlaceholderArtifactSVG('Näidisfoto: Ripats', '#3f6212')
+                  },
+                  {
+                    id: generateId(),
+                    name: 'Brakteaat',
+                    address: 'Lääne maakond, Lääne-Nigula vald, Niinja küla, Viiu',
+                    cadastral: '45201:001:0152',
+                    coordinates: '58.861791, 23.852772',
+                    noCoordinates: false,
+                    photoDataUrl: createPlaceholderArtifactSVG('Näidisfoto: Brakteaat', '#78716c')
+                  }
+                ]
+              },
+              {
+                id: generateId(),
+                reportNumber: '25915',
+                date: '2026-04-18',
+                finds: [
+                  {
+                    id: generateId(),
+                    name: 'Võimalik käevõru katke',
+                    address: 'Lääne maakond, Lääne-Nigula vald, Kuluse küla, Sepametsa',
+                    cadastral: '45201:001:0355',
+                    coordinates: '',
+                    noCoordinates: true,
+                    photoDataUrl: createPlaceholderArtifactSVG('Näidisfoto: Käevõru katke', '#7c2d12')
+                  }
+                ]
+              },
+              {
+                id: generateId(),
+                reportNumber: '26380',
+                date: '2026-05-30',
+                finds: [
+                  {
+                    id: generateId(),
+                    name: 'Kilpsõrmuse kilp',
+                    address: 'Lääne maakond, Lääne-Nigula vald, Kuluse küla, Sepa',
+                    cadastral: '45202:002:0008',
+                    coordinates: '58.858367, 23.822315',
+                    noCoordinates: false,
+                    photoDataUrl: createPlaceholderArtifactSVG('Näidisfoto: Kilpsõrmuse kilp', '#44403c')
+                  },
+                  {
+                    id: generateId(),
+                    name: 'Sõrmuse katke',
+                    address: 'Lääne maakond, Lääne-Nigula vald, Kuluse küla, Sepa',
+                    cadastral: '45202:002:0008',
+                    coordinates: '58.858329, 23.824403',
+                    noCoordinates: false,
+                    photoDataUrl: createPlaceholderArtifactSVG('Näidisfoto: Sõrmuse katke', '#57534e')
+                  }
+                ]
+              }
+            ]
+          };
+
+          syncTopInputs();
+          saveStateToStorage();
+          renderEditor();
+          renderPreview();
+          showToast('Näidisaruanded on laaditud! Saad pilte asendada enda fotodega.', 'success');
+        }
+      );
+    }
+
+    function clearAllReports() {
+      openConfirmModal(
+        'Tühjenda aruanded',
+        'Kas soovid kustutada kõik aruanded ja alustada puhtalt lehelt? (Sinu esitaja andmed jäävad alles.)',
+        () => {
+          appState.customTitle = '';
+          appState.reports = [createEmptyReport()];
+          document.getElementById('field-custom-title').value = '';
+          saveStateToStorage();
+          renderEditor();
+          renderPreview();
+          showToast('Aruanded tühjendati.', 'info');
+        }
+      );
+    }
+
+    function exportDraftJSON() {
+      const dataStr = JSON.stringify(appState, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const titleSlug = (appState.customTitle || buildAutoTitle())
+        .toLowerCase()
+        .replace(/[^a-z0-9äöüõ]+/gi, '_')
+        .replace(/^_|_$/g, '');
+      a.href = url;
+      a.download = `${titleSlug || 'otsinguaruanne'}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Mustand salvestati arvutisse JSON-failina.', 'success');
+    }
+
+    function importDraftJSON(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (imported && Array.isArray(imported.reports)) {
+            appState.submitter = { ...appState.submitter, ...(imported.submitter || {}) };
+            appState.customTitle = imported.customTitle || '';
+            appState.reports = imported.reports.length > 0 ? imported.reports : [createEmptyReport()];
+            syncTopInputs();
+            saveStateToStorage();
+            renderEditor();
+            renderPreview();
+            showToast('Mustand laaditi edukalt!', 'success');
+          } else {
+            showToast('Vigane mustandifail.', 'error');
+          }
+        } catch (err) {
+          showToast('Faili lugemine ebaõnnestus.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function printDocument() {
+      const docTitle = (appState.customTitle || buildAutoTitle()).trim();
+      const oldTitle = document.title;
+      document.title = docTitle;
+      window.print();
+      setTimeout(() => {
+        document.title = oldTitle;
+      }, 500);
+    }
+
+    // Mobiilivaate vahetamine
+    function switchMobileTab(tab) {
+      const editorEl = document.getElementById('editor-wrapper');
+      const previewEl = document.getElementById('preview-wrapper');
+      const btnEdit = document.getElementById('tab-edit-btn');
+      const btnPreview = document.getElementById('tab-preview-btn');
+
+      if (tab === 'edit') {
+        editorEl.classList.remove('hidden');
+        previewEl.classList.add('hidden');
+        btnEdit.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600 text-white transition';
+        btnPreview.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg text-stone-300 hover:text-white transition';
+      } else {
+        editorEl.classList.add('hidden');
+        previewEl.classList.remove('hidden');
+        btnPreview.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600 text-white transition';
+        btnEdit.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg text-stone-300 hover:text-white transition';
+      }
+    }
+
+    // =========================================================================
+    // KASUTAJALIIDESE RENDERDAMINE
+    // =========================================================================
+    function syncTopInputs() {
+      document.getElementById('field-submitter').value = appState.submitter.name || '';
+      document.getElementById('field-idcode').value = appState.submitter.idCode || '';
+      document.getElementById('field-phone').value = appState.submitter.phone || '';
+      document.getElementById('field-email').value = appState.submitter.email || '';
+      document.getElementById('field-permit').value = appState.submitter.permit || '';
+      document.getElementById('field-custom-title').value = appState.customTitle || '';
+    }
+
+    function renderEditor() {
+      const container = document.getElementById('reports-container');
+      container.innerHTML = '';
+
+      appState.reports.forEach((report, rIndex) => {
+        const reportCard = document.createElement('div');
+        reportCard.className = 'bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden';
+
+        const findsHTML = report.finds.map((find, fIndex) => {
+          const findNum = fIndex + 1;
+          return `
+            <div class="p-4 rounded-xl bg-stone-50/90 border border-stone-200 space-y-3.5 relative">
+              <!-- Leiu päis -->
+              <div class="flex items-center justify-between gap-2 border-b border-stone-200 pb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/80 px-2.5 py-1 rounded-lg">
+                  Leid nr ${findNum}
+                </span>
+                <div class="flex items-center gap-2">
+                  ${fIndex > 0 ? `
+                    <button type="button" onclick="copyLocationFromPrevious('${report.id}', ${fIndex})"
+                      class="text-xs font-medium text-stone-600 hover:text-amber-700 bg-white border border-stone-200 px-2.5 py-1 rounded-lg transition"
+                      title="Kopeeri aadress ja katastritunnus eelmiselt leiult">
+                      Kopeeri eelmine asukoht
+                    </button>
+                  ` : ''}
+                  ${report.finds.length > 1 ? `
+                    <button type="button" onclick="removeFind('${report.id}', '${find.id}')"
+                      class="text-xs font-medium text-red-600 hover:bg-red-50 px-2 py-1 rounded-lg transition"
+                      title="Eemalda see leid">
+                      Eemalda
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+
+              <!-- Leiu nimetus -->
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">Leiu nimetus / esialgne määrang</label>
+                <input type="text" value="${escapeHTML(find.name)}"
+                  placeholder="nt Tinuline, Brakteaat, Kilpsõrmuse kilp..."
+                  oninput="updateFindField('${report.id}', '${find.id}', 'name', this.value)"
+                  class="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+              </div>
+
+              <!-- Aadress ja Katastritunnus -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div class="sm:col-span-7">
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">Aadress</label>
+                  <input type="text" value="${escapeHTML(find.address)}"
+                    placeholder="nt Lääne maakond, Lääne-Nigula vald, Niinja küla, Viiu"
+                    oninput="updateFindField('${report.id}', '${find.id}', 'address', this.value)"
+                    class="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+                </div>
+
+                <div class="sm:col-span-5">
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">Katastritunnused</label>
+                  <input type="text" value="${escapeHTML(find.cadastral)}"
+                    placeholder="nt 45201:001:0152"
+                    oninput="updateFindField('${report.id}', '${find.id}', 'cadastral', this.value)"
+                    class="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+                </div>
+              </div>
+
+              <!-- Koordinaadid -->
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label class="block text-xs font-semibold text-stone-700">Leiu koordinaadid (WGS84)</label>
+                  <div class="flex items-center gap-3">
+                    <button type="button" onclick="fillCurrentGPS('${report.id}', '${find.id}')"
+                      class="text-xs font-medium text-amber-700 hover:text-amber-800 flex items-center gap-1">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      <span>Võta GPS asukoht</span>
+                    </button>
+                    <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer select-none">
+                      <input type="checkbox" ${find.noCoordinates ? 'checked' : ''}
+                        onchange="toggleNoCoordinates('${report.id}', '${find.id}', this.checked)"
+                        class="rounded border-stone-300 text-amber-600 focus:ring-amber-500" />
+                      <span>Koordinaadid puuduvad</span>
+                    </label>
+                  </div>
+                </div>
+                <input type="text"
+                  value="${find.noCoordinates ? 'Leiu koordinaadid kahjuks puuduvad' : escapeHTML(find.coordinates)}"
+                  ${find.noCoordinates ? 'disabled' : ''}
+                  placeholder="nt 58.863055, 23.854751"
+                  oninput="updateFindField('${report.id}', '${find.id}', 'coordinates', this.value)"
+                  class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm transition ${find.noCoordinates ? 'bg-stone-100 text-stone-500 italic' : 'bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600'}" />
+              </div>
+
+              <!-- Foto lisamine -->
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">Leiu foto</label>
+                ${find.photoDataUrl ? `
+                  <div class="flex items-center gap-4 p-3 rounded-xl bg-white border border-stone-200">
+                    <img src="${find.photoDataUrl}" alt="Leiu foto" class="w-24 h-24 object-cover rounded-lg border border-stone-200 shrink-0" />
+                    <div class="space-y-2">
+                      <p class="text-xs text-stone-600 font-medium">Foto on lisatud dokumendile.</p>
+                      <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="rotatePhoto('${report.id}', '${find.id}')"
+                          class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition">
+                          Pööra 90°
+                        </button>
+                        <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition">
+                          Asenda pilt
+                          <input type="file" accept="image/*" class="hidden" onchange="handlePhotoInput(event, '${report.id}', '${find.id}')" />
+                        </label>
+                        <button type="button" onclick="removePhoto('${report.id}', '${find.id}')"
+                          class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-medium transition">
+                          Eemalda
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ` : `
+                  <label
+                    ondragover="event.preventDefault(); this.classList.add('border-amber-500', 'bg-amber-50');"
+                    ondragleave="this.classList.remove('border-amber-500', 'bg-amber-50');"
+                    ondrop="handlePhotoDrop(event, '${report.id}', '${find.id}')"
+                    class="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-stone-300 bg-white hover:border-amber-500 hover:bg-amber-50/30 cursor-pointer transition text-center">
+                    <svg class="w-6 h-6 text-stone-400 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <span class="text-xs font-medium text-stone-700">Kliki pildi valimiseks või lohista foto siia</span>
+                    <span class="text-[11px] text-stone-400 mt-0.5">Toetab JPG, PNG, WEBP formaate</span>
+                    <input type="file" accept="image/*" class="hidden" onchange="handlePhotoInput(event, '${report.id}', '${find.id}')" />
+                  </label>
+                `}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        reportCard.innerHTML = `
+          <!-- Aruande päis -->
+          <div class="px-5 py-4 bg-amber-50/70 border-b border-stone-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-1 rounded-lg bg-stone-900 text-white text-xs font-bold">
+                #${rIndex + 1}
+              </span>
+              <h3 class="font-bold text-stone-900 text-sm sm:text-base">
+                Aruanne ${escapeHTML(report.reportNumber) || '(number sisestamata)'}
+              </h3>
+            </div>
+            <button type="button" onclick="removeReport('${report.id}')"
+              class="text-xs font-medium text-red-600 hover:text-red-700 px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition">
+              Kustuta aruanne
+            </button>
+          </div>
+
+          <!-- Aruande üldandmed -->
+          <div class="p-5 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">Aruande number</label>
+                <input type="text" value="${escapeHTML(report.reportNumber)}"
+                  placeholder="nt 25913"
+                  oninput="updateReportField('${report.id}', 'reportNumber', this.value)"
+                  class="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">Otsingu aeg</label>
+                <input type="date" value="${escapeHTML(report.date)}"
+                  onchange="updateReportField('${report.id}', 'date', this.value)"
+                  class="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 transition" />
+              </div>
+            </div>
+
+            <!-- Leidude nimekiri -->
+            <div class="space-y-3 pt-1">
+              ${findsHTML}
+            </div>
+
+            <!-- Nupp uue leiu lisamiseks sellesse aruandesse -->
+            <button type="button" onclick="addFind('${report.id}')"
+              class="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>+ Lisa leid aruandesse ${escapeHTML(report.reportNumber) || ''}</span>
+            </button>
+          </div>
+        `;
+
+        container.appendChild(reportCard);
+      });
+    }
+
+    // Genereerib parempoolse A4 dokumendi täpselt soovitud formaadis
+    function renderPreview() {
+      const previewEl = document.getElementById('document-preview');
+      const titleText = (appState.customTitle || '').trim() || buildAutoTitle();
+      const s = appState.submitter;
+
+      const reportsHTML = appState.reports.map(report => {
+        const formattedDate = formatDateEstonian(report.date);
+        const findsHTML = report.finds.map((find, idx) => {
+          const num = idx + 1;
+          const coordLine = find.noCoordinates
+            ? `<div class="text-gray-800">Leiu koordinaadid kahjuks puuduvad</div>`
+            : `<div><span class="text-gray-700">Leiu koordinaadid:</span> ${escapeHTML(find.coordinates) || '<span class="text-gray-400 italic">sisestamata</span>'}</div>`;
+
+          return `
+            <div class="find-print-block grid grid-cols-1 sm:grid-cols-12 gap-4 py-3 border-b border-gray-100 last:border-b-0 items-start">
+              <!-- Foto vasakul (või tühi raam, kui fotot pole) -->
+              <div class="sm:col-span-5">
+                ${find.photoDataUrl ? `
+                  <img src="${find.photoDataUrl}" alt="Leid ${num}"
+                    class="w-full max-h-52 object-contain rounded border border-gray-300 bg-gray-50" />
+                ` : `
+                  <div class="w-full h-32 rounded border border-dashed border-gray-300 bg-gray-50 flex items-center justify-center text-xs text-gray-400">
+                    Foto lisamata
+                  </div>
+                `}
+              </div>
+
+              <!-- Leiu andmed paremal -->
+              <div class="sm:col-span-7 space-y-1 text-[13.5px] leading-snug">
+                <div class="font-bold text-gray-900">${num}.</div>
+                <div class="font-semibold text-gray-900 text-[14.5px]">
+                  ${escapeHTML(find.name) || '<span class="text-gray-400 font-normal italic">Leiu nimetus sisestamata</span>'}
+                </div>
+                <div>
+                  <span class="text-gray-700">Aadress:</span> ${escapeHTML(find.address) || '<span class="text-gray-400 italic">sisestamata</span>'}
+                </div>
+                <div>
+                  <span class="text-gray-700">Katastritunnused:</span> ${escapeHTML(find.cadastral) || '<span class="text-gray-400 italic">sisestamata</span>'}
+                </div>
+                ${coordLine}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="mt-6 pt-4 border-t border-gray-300">
+            <div class="mb-2">
+              <div class="font-bold text-[15px] text-gray-900">
+                Aruanne ${escapeHTML(report.reportNumber) || '___'}:
+              </div>
+              <div class="text-[13.5px] text-gray-800">
+                Otsingu aeg: ${escapeHTML(formattedDate) || '___'}
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              ${findsHTML}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      previewEl.innerHTML = `
+        <!-- Dokumendi pealkiri -->
+        <h1 class="text-lg sm:text-xl font-bold text-gray-900 mb-4 leading-snug">
+          ${escapeHTML(titleText)}
+        </h1>
+
+        <!-- Esitaja metaandmed -->
+        <div class="space-y-0.5 text-[13.5px] text-gray-900 mb-4">
+          <div><span class="font-semibold">Esitaja:</span> ${escapeHTML(s.name) || '<span class="text-gray-400 italic">sisestamata</span>'}</div>
+          <div><span class="font-semibold">ik:</span> ${escapeHTML(s.idCode) || '<span class="text-gray-400 italic">sisestamata</span>'}</div>
+          <div><span class="font-semibold">Tel:</span> ${escapeHTML(s.phone) || '<span class="text-gray-400 italic">sisestamata</span>'}</div>
+          <div><span class="font-semibold">e-mail:</span> ${escapeHTML(s.email) || '<span class="text-gray-400 italic">sisestamata</span>'}</div>
+          <div><span class="font-semibold">Otsinguvahendi luba:</span> ${escapeHTML(s.permit) || '<span class="text-gray-400 italic">sisestamata</span>'}</div>
+        </div>
+
+        <!-- Aruannete plokid -->
+        ${reportsHTML}
+      `;
+    }
+
+    // =========================================================================
+    // KÄIVITAMINE LEHE LAADIMISEL
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadStateFromStorage();
+      syncTopInputs();
+      renderEditor();
+      renderPreview();
+    });
+  </script>
+</body>
+</html>
